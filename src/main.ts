@@ -12,9 +12,9 @@ interface LabelUpdate {
 
 async function run() {
   try {
-    const token = process.env.GITHUB_TOKEN
+    const token = resolveToken()
     if (!token) {
-      core.setFailed("GITHUB_TOKEN environment variable is required.")
+      core.setFailed("A GitHub token is required: set the 'token' input (defaults to github.token).")
       return
     }
 
@@ -85,6 +85,21 @@ async function run() {
       core.setFailed(String(error));
     }
   }
+}
+
+// The 'token' input defaults to github.token, so it cannot tell an explicit
+// value from the default. A GITHUB_TOKEN environment variable (the way v2.0
+// took the token, often a PAT) therefore wins, to keep existing workflows
+// working; it is deprecated in favour of the input.
+function resolveToken(): string {
+  const envToken = process.env.GITHUB_TOKEN
+  if (envToken) {
+    core.notice("Passing the token in the GITHUB_TOKEN environment variable is deprecated; use the 'token' input instead. The environment variable takes precedence over the input.")
+    core.setSecret(envToken)
+    return envToken
+  }
+
+  return core.getInput('token')
 }
 
 type Octokit = InstanceType<typeof GitHub>

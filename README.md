@@ -5,15 +5,13 @@
 
 ## Usage
 
-Basic usage of the **gitlabels** action. The `GITHUB_TOKEN` token must
-be passed as environment variable.
+Basic usage of the **gitlabels** action. By default it uses the workflow's
+`GITHUB_TOKEN`, so no token needs to be passed.
 
 ```yaml
 steps:
 - uses: actions/checkout@v6
 - uses: gitlabels/gitlabels@v2
-  env:
-    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
 The action requires the `issues: write` permission when using the `GITHUB_TOKEN` token.
@@ -31,9 +29,26 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: gitlabels/gitlabels@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
+
+
+## Inputs
+
+| Input   | Required | Default               | Description |
+|---------|----------|-----------------------|-------------|
+| `token` | no       | `${{ github.token }}` | GitHub token used to manage labels. Needs the `issues: write` permission. |
+
+To use a different token, for example a personal access token:
+
+```yaml
+- uses: gitlabels/gitlabels@v2
+  with:
+    token: ${{ secrets.LABELS_TOKEN }}
+```
+
+> [!NOTE]
+> Passing the token in the `GITHUB_TOKEN` environment variable still works, but
+> is deprecated. When it is set, it takes precedence over the `token` input.
 
 
 ## labels.json format
