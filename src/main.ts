@@ -1,5 +1,6 @@
 import * as core from "@actions/core";
 import * as github from "@actions/github";
+import { GitHub } from "@actions/github/lib/utils";
 import fs from "fs";
 import { readFile } from "fs/promises";
 
@@ -38,22 +39,23 @@ async function run() {
 
     let existingLabels = await listLabelsForRepo(octokit, repo)
 
-    labels.forEach(async (newLabel: LabelUpdate) => {
-      var name = newLabel.name;
-      var color = newLabel.color;
-      var description = newLabel.description;
+    for (const newLabel of labels as LabelUpdate[]) {
+      const name = newLabel.name;
+      let color = newLabel.color;
+      const description = newLabel.description;
 
       try {
         if (color.startsWith('#')) {
           color = color.substring(1);
         }
 
-        if (labelExists(existingLabels, name)) {
+        const existingLabel = findLabel(existingLabels, name)
+        if (existingLabel) {
           core.info(`Updating label ${name}`)
 
           await octokit.rest.issues.updateLabel({
             ...repo,
-            name,
+            name: existingLabel.name,
             new_name: name,
             color,
             description
@@ -73,7 +75,7 @@ async function run() {
       catch (error: any) {
         core.setFailed(`Failed to update label '${name}'. Error: ${error}`)
       }
-    });
+    }
   }
   catch (error) {
     if (error instanceof Error) {
@@ -85,14 +87,25 @@ async function run() {
   }
 }
 
-async function listLabelsForRepo(octokit: any, repo: any) {
-  let reponse = await octokit.rest.issues.listLabelsForRepo({ ...repo })
-  return reponse.data
+type Octokit = InstanceType<typeof GitHub>
+
+interface Repo {
+  owner: string;
+  repo: string;
 }
 
-function labelExists(labels: Array<any>, name: String): Boolean {
-  let existingLabel = labels.find(label => label.name === name);
-  return existingLabel != null;
+interface Label {
+  name: string;
+}
+
+async function listLabelsForRepo(octokit: Octokit, repo: Repo): Promise<Label[]> {
+  return octokit.paginate(octokit.rest.issues.listLabelsForRepo, { ...repo, per_page: 100 })
+}
+
+// GitHub label names are case-insensitive.
+function findLabel(labels: Label[], name: string): Label | undefined {
+  const key = name.toLowerCase()
+  return labels.find(label => label.name.toLowerCase() === key)
 }
 
 run();
