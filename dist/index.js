@@ -31729,7 +31729,7 @@ function exportVariable(name, val) {
  * ```
  */
 function core_setSecret(secret) {
-    issueCommand('add-mask', {}, secret);
+    command_issueCommand('add-mask', {}, secret);
 }
 /**
  * Prepends inputPath to the PATH (for this action and future actions)
@@ -31875,7 +31875,7 @@ function warning(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function notice(message, properties = {}) {
-    issueCommand('notice', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    command_issueCommand('notice', utils_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Writes info to log with console.log.
@@ -36294,9 +36294,9 @@ const promises_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.ur
 
 async function run() {
     try {
-        const token = process.env.GITHUB_TOKEN;
+        const token = resolveToken();
         if (!token) {
-            setFailed("GITHUB_TOKEN environment variable is required.");
+            setFailed("A GitHub token is required: set the 'token' input (defaults to github.token).");
             return;
         }
         const repo = github_context.repo;
@@ -36356,6 +36356,19 @@ async function run() {
             setFailed(String(error));
         }
     }
+}
+// The 'token' input defaults to github.token, so it cannot tell an explicit
+// value from the default. A GITHUB_TOKEN environment variable (the way v2.0
+// took the token, often a PAT) therefore wins, to keep existing workflows
+// working; it is deprecated in favour of the input.
+function resolveToken() {
+    const envToken = process.env.GITHUB_TOKEN;
+    if (envToken) {
+        notice("Passing the token in the GITHUB_TOKEN environment variable is deprecated; use the 'token' input instead. The environment variable takes precedence over the input.");
+        core_setSecret(envToken);
+        return envToken;
+    }
+    return getInput('token');
 }
 async function listLabelsForRepo(octokit, repo) {
     return octokit.paginate(octokit.rest.issues.listLabelsForRepo, { ...repo, per_page: 100 });

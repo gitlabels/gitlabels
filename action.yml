@@ -1,5 +1,12 @@
 name: 'gitlabels'
 description: 'Manage labels for repository.'
+inputs:
+  token:
+    description: >-
+      GitHub token used to manage labels. Needs the `issues: write` permission.
+      Defaults to the workflow's GITHUB_TOKEN.
+    required: false
+    default: ${{ github.token }}
 branding:
   icon: tag
   color: yellow
