@@ -36314,19 +36314,20 @@ async function run() {
             return;
         }
         let existingLabels = await listLabelsForRepo(octokit, repo);
-        labels.forEach(async (newLabel) => {
-            var name = newLabel.name;
-            var color = newLabel.color;
-            var description = newLabel.description;
+        for (const newLabel of labels) {
+            const name = newLabel.name;
+            let color = newLabel.color;
+            const description = newLabel.description;
             try {
                 if (color.startsWith('#')) {
                     color = color.substring(1);
                 }
-                if (labelExists(existingLabels, name)) {
+                const existingLabel = findLabel(existingLabels, name);
+                if (existingLabel) {
                     info(`Updating label ${name}`);
                     await octokit.rest.issues.updateLabel({
                         ...repo,
-                        name,
+                        name: existingLabel.name,
                         new_name: name,
                         color,
                         description
@@ -36345,7 +36346,7 @@ async function run() {
             catch (error) {
                 setFailed(`Failed to update label '${name}'. Error: ${error}`);
             }
-        });
+        }
     }
     catch (error) {
         if (error instanceof Error) {
@@ -36357,12 +36358,12 @@ async function run() {
     }
 }
 async function listLabelsForRepo(octokit, repo) {
-    let reponse = await octokit.rest.issues.listLabelsForRepo({ ...repo });
-    return reponse.data;
+    return octokit.paginate(octokit.rest.issues.listLabelsForRepo, { ...repo, per_page: 100 });
 }
-function labelExists(labels, name) {
-    let existingLabel = labels.find(label => label.name === name);
-    return existingLabel != null;
+// GitHub label names are case-insensitive.
+function findLabel(labels, name) {
+    const key = name.toLowerCase();
+    return labels.find(label => label.name.toLowerCase() === key);
 }
 run();
 
