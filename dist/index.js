@@ -31835,7 +31835,7 @@ function setCommandEcho(enabled) {
  */
 function setFailed(message) {
     process.exitCode = ExitCode.Failure;
-    error(message);
+    core_error(message);
 }
 //-----------------------------------------------------------------------
 // Logging Commands
@@ -31858,7 +31858,7 @@ function core_debug(message) {
  * @param message error issue message. Errors will be converted to string via toString()
  * @param properties optional properties to add to the annotation.
  */
-function error(message, properties = {}) {
+function core_error(message, properties = {}) {
     command_issueCommand('error', utils_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
@@ -36307,21 +36307,18 @@ async function run() {
         if (!external_fs_default().existsSync(labelsPath)) {
             return;
         }
-        let content = await (0,promises_namespaceObject.readFile)(labelsPath, "utf8");
-        let labels = JSON.parse(content);
-        if (!labels.forEach) {
-            setFailed('labels.json file must contain array of label definitions.');
+        const content = await (0,promises_namespaceObject.readFile)(labelsPath, "utf8");
+        const { labels, errors } = parseLabels(content, labelsPath);
+        if (errors.length > 0) {
+            for (const error of errors) {
+                core_error(error);
+            }
+            setFailed(`${labelsPath} is invalid (${errors.length} error(s)), no labels were changed.`);
             return;
         }
-        let existingLabels = await listLabelsForRepo(octokit, repo);
-        for (const newLabel of labels) {
-            const name = newLabel.name;
-            let color = newLabel.color;
-            const description = newLabel.description;
+        const existingLabels = await listLabelsForRepo(octokit, repo);
+        for (const { name, color, description } of labels) {
             try {
-                if (color.startsWith('#')) {
-                    color = color.substring(1);
-                }
                 const existingLabel = findLabel(existingLabels, name);
                 if (existingLabel) {
                     info(`Updating label ${name}`);
@@ -36359,6 +36356,69 @@ async function run() {
 }
 async function listLabelsForRepo(octokit, repo) {
     return octokit.paginate(octokit.rest.issues.listLabelsForRepo, { ...repo, per_page: 100 });
+}
+const COLOR_PATTERN = /^#?[0-9a-fA-F]{6}$/;
+const MAX_DESCRIPTION_LENGTH = 100;
+// Validates the whole file up front, so that an invalid entry fails the run
+// before any label is changed, and reports every problem at once.
+function parseLabels(content, path) {
+    let data;
+    try {
+        data = JSON.parse(content);
+    }
+    catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { labels: [], errors: [`Failed to parse ${path} as JSON: ${message}`] };
+    }
+    if (!Array.isArray(data)) {
+        return { labels: [], errors: [`${path} must contain a JSON array of label definitions.`] };
+    }
+    const labels = [];
+    const errors = [];
+    const seen = new Map();
+    data.forEach((item, index) => {
+        const where = `${path}[${index}]`;
+        if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+            errors.push(`${where}: label definition must be an object.`);
+            return;
+        }
+        const { name, color, description } = item;
+        const itemErrors = [];
+        if (typeof name !== 'string' || name.trim() === '') {
+            itemErrors.push(`${where}: 'name' must be a non-empty string.`);
+        }
+        if (typeof color !== 'string' || !COLOR_PATTERN.test(color)) {
+            itemErrors.push(`${where}: 'color' must be a 6-digit hex color such as "d73a4a" or "#d73a4a", got ${JSON.stringify(color)}.`);
+        }
+        if (description !== undefined) {
+            if (typeof description !== 'string') {
+                itemErrors.push(`${where}: 'description' must be a string.`);
+            }
+            else if (description.length > MAX_DESCRIPTION_LENGTH) {
+                itemErrors.push(`${where}: 'description' must be at most ${MAX_DESCRIPTION_LENGTH} characters long.`);
+            }
+        }
+        if (typeof name === 'string' && name.trim() !== '') {
+            const key = name.toLowerCase();
+            const firstIndex = seen.get(key);
+            if (firstIndex !== undefined) {
+                itemErrors.push(`${where}: duplicate label name '${name}', already defined at ${path}[${firstIndex}] (names are case-insensitive).`);
+            }
+            else {
+                seen.set(key, index);
+            }
+        }
+        if (itemErrors.length > 0) {
+            errors.push(...itemErrors);
+            return;
+        }
+        labels.push({
+            name: name,
+            color: color.replace(/^#/, ''),
+            description: description
+        });
+    });
+    return { labels, errors };
 }
 // GitHub label names are case-insensitive.
 function findLabel(labels, name) {
