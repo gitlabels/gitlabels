@@ -10,7 +10,7 @@ Basic usage of the **gitlabels** action. By default it uses the workflow's
 
 ```yaml
 steps:
-- uses: actions/checkout@v6
+- uses: actions/checkout@v7
 - uses: gitlabels/gitlabels@v2
 ```
 
@@ -27,7 +27,7 @@ jobs:
   labels:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: gitlabels/gitlabels@v2
 ```
 
